@@ -51,7 +51,9 @@ final class ColorprofileCommand
 wwaz/colorprofile-php — ICC profile installer (CLI)
 
 Usage:
-  colorprofile list [--manifest=PATH] [--path=PROFILE_BASE_DIR]
+  colorprofile list registry [--manifest=PATH]
+  colorprofile list installed [--space=rgb|cmyk] [--path=PROFILE_BASE_DIR]
+  colorprofile list paths [--path=PROFILE_BASE_DIR]
   colorprofile info NAME [--manifest=PATH]
   colorprofile install NAME [--manifest=PATH] [--path=PROFILE_BASE_DIR] [--force]
   colorprofile install --all [--manifest=PATH] [--path=PROFILE_BASE_DIR]
@@ -89,11 +91,79 @@ TXT;
      */
     private static function cmdList(array $argv): int
     {
+        $sub = $argv[0] ?? '';
+        if ($sub === '') {
+            fwrite(STDERR, "Usage: colorprofile list registry|installed|paths ...\n");
+
+            return 1;
+        }
+
+        return match ($sub) {
+            'registry' => self::cmdListRegistry(array_slice($argv, 1)),
+            'installed' => self::cmdListInstalled(array_slice($argv, 1)),
+            'paths' => self::cmdListPaths(array_slice($argv, 1)),
+            default => self::unknown('list ' . $sub),
+        };
+    }
+
+    /**
+     * @param list<string> $argv
+     */
+    private static function cmdListRegistry(array $argv): int
+    {
         $opts = self::parseOpts($argv);
         $manifest = new ProfileManifest($opts['manifest'] ?? null);
         foreach ($manifest->all() as $p) {
             $batch = ! empty($p['safeForBatchInstall']) ? 'batch' : 'no-batch';
             echo ($p['name'] ?? '') . "\t" . ($p['space'] ?? '') . "\t" . ($p['source'] ?? '') . "\t" . $batch . PHP_EOL;
+        }
+
+        return 0;
+    }
+
+    /**
+     * @param list<string> $argv
+     */
+    private static function cmdListInstalled(array $argv): int
+    {
+        $opts = self::parseOpts($argv);
+        $base = self::resolvePathOverride($opts);
+        if ($base !== null) {
+            putenv('COLORPROFILE_PROFILES_DIR=' . $base);
+            $_ENV['COLORPROFILE_PROFILES_DIR'] = $base;
+        }
+
+        $space = isset($opts['space']) ? (string) $opts['space'] : null;
+        if ($space !== null && $space !== '' && $space !== 'rgb' && $space !== 'cmyk') {
+            throw new ColorprofileException('Invalid --space value: ' . $space . ' (allowed: rgb|cmyk)');
+        }
+
+        $finder = new \wwaz\Colorprofile\Finder();
+        $models = ($space !== null && $space !== '')
+            ? $finder->space($space)->all()
+            : $finder->all();
+
+        foreach ($models as $model) {
+            echo $model->name() . "\t" . $model->space() . "\t" . $model->filename() . PHP_EOL;
+        }
+
+        return 0;
+    }
+
+    /**
+     * @param list<string> $argv
+     */
+    private static function cmdListPaths(array $argv): int
+    {
+        $opts = self::parseOpts($argv);
+        $base = self::resolvePathOverride($opts);
+        if ($base !== null) {
+            putenv('COLORPROFILE_PROFILES_DIR=' . $base);
+            $_ENV['COLORPROFILE_PROFILES_DIR'] = $base;
+        }
+
+        foreach (Settings::getPaths() as $path) {
+            echo $path . PHP_EOL;
         }
 
         return 0;
@@ -389,7 +459,7 @@ TXT;
         }
 
         throw new ColorprofileException(
-            'Unknown ' . $space . ' profile: ' . $name . '. Run: colorprofile list'
+            'Unknown ' . $space . ' profile: ' . $name . '. Run: colorprofile list registry'
         );
     }
 

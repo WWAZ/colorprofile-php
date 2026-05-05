@@ -166,7 +166,7 @@ final class ProfileInstallerTest extends TestCase
     public function testColorprofileCommandList(): void
     {
         ob_start();
-        $code = ColorprofileCommand::run(['vendor/bin/colorprofile', 'list']);
+        $code = ColorprofileCommand::run(['vendor/bin/colorprofile', 'list', 'registry']);
         ob_end_clean();
         $this->assertSame(0, $code);
     }

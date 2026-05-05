@@ -41,8 +41,21 @@ echo $profile->filename();
 ### List and inspect curated profiles
 
 ```bash
-vendor/bin/colorprofile list
+vendor/bin/colorprofile list registry
 vendor/bin/colorprofile info ISOcoated_v2_eci
+```
+
+### List installed profiles and profile paths
+
+```bash
+# Installed profiles from registered paths
+vendor/bin/colorprofile list installed
+
+# Installed profiles limited to one color space
+vendor/bin/colorprofile list installed --space=cmyk
+
+# Registered profile base directories
+vendor/bin/colorprofile list paths
 ```
 
 ### Install profiles
