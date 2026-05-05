@@ -1,0 +1,30 @@
+{
+    "name": "wwaz/colorprofile-php",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.0"
+    },
+    "bin": [
+        "bin/colorprofile"
+    ],
+    "autoload": {
+        "psr-4": {
+            "wwaz\\Colorprofile\\": "src/"
+        },
+        "files": [
+          "bootstrap/colorprofile.php"
+        ]
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11"
+    },
+    "scripts": {
+        "test": [
+            "./vendor/bin/phpunit tests"
+        ],
+        "post-autoload-dump": [
+            "@php scripts/link-vendor-bin.php"
+        ]
+    }
+}

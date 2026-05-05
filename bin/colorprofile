@@ -1,0 +1,24 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$autoload = null;
+$dir = dirname(__DIR__);
+while ($dir !== '' && $dir !== DIRECTORY_SEPARATOR) {
+    $candidate = $dir . '/vendor/autoload.php';
+    if (is_file($candidate)) {
+        $autoload = $candidate;
+        break;
+    }
+    $dir = dirname($dir);
+}
+
+if ($autoload === null) {
+    fwrite(STDERR, "Composer autoload not found. Run composer install from the project root.\n");
+    exit(1);
+}
+
+require $autoload;
+
+exit(\wwaz\Colorprofile\Console\ColorprofileCommand::run($argv));
