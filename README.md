@@ -123,7 +123,3 @@ This project follows Semantic Versioning.
 - Source code is licensed under MIT (`LICENSE`).
 - ICC profiles are third-party assets with separate terms (`THIRD_PARTY_PROFILES.md`).
 - For private vulnerability disclosure, see `SECURITY.md`.
-
-## Contributing
-
-Contributions are welcome. Please read `CONTRIBUTING.md` first.
