@@ -95,6 +95,15 @@ class Finder
             $models = $this->scanprofiles('cmyk', $models);
         }
 
+        usort($models, function (Model $a, Model $b): int {
+            $byName = strcasecmp($a->name(), $b->name());
+            if ($byName !== 0) {
+                return $byName;
+            }
+
+            return strcmp($a->space(), $b->space());
+        });
+
         return $models;
     }
 
@@ -133,12 +142,16 @@ class Finder
     protected function scanprofiles(string $space, array $models = [])
     {
         $exists = [];
+        foreach ($models as $model) {
+            $exists[$this->modelHash($model->space(), $model->name())] = true;
+        }
+
         foreach (Settings::getPaths() as $path) {
-            foreach ($this->doScanprofiles($path, $space, $models) as $model) {
-                $hash = md5($space.$model->name());
-                if( !isset($exists[$hash]) ){
+            foreach ($this->doScanprofiles($path, $space) as $model) {
+                $hash = $this->modelHash($space, $model->name());
+                if (! isset($exists[$hash])) {
                     $models[] = $model;
-                    $exists[$hash] = 1;
+                    $exists[$hash] = true;
                 }
             }
         }
@@ -149,8 +162,9 @@ class Finder
      * Does scan profile dir.
      * @see scanprofiles()
      */
-    protected function doScanprofiles(string $path, string $space, array $models = [])
+    protected function doScanprofiles(string $path, string $space)
     {
+        $models = [];
         foreach (array_slice(scandir($path . '/' . $space), 2) as $index => $filename) {
             if (pathinfo($filename, PATHINFO_EXTENSION) !== 'icc') {
                 continue;
@@ -164,6 +178,11 @@ class Finder
             }
         }
         return $models;
+    }
+
+    protected function modelHash(string $space, string $name): string
+    {
+        return md5($space . ':' . $name);
     }
 
     /**

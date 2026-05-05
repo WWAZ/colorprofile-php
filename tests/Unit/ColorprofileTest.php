@@ -146,6 +146,28 @@ final class ColorprofileTest extends TestCase
         $this->assertIsArray(Finder::all());
     }
 
+    public function testAllProfilesContainNoDuplicates(): void
+    {
+        $all = Finder::all();
+        $keys = array_map(
+            static fn (Model $model): string => $model->space() . ':' . $model->name(),
+            $all
+        );
+
+        $this->assertCount(count(array_unique($keys)), $all);
+    }
+
+    public function testAllProfilesAreSortedAlphabeticallyByName(): void
+    {
+        $all = Finder::all();
+        $names = array_map(static fn (Model $model): string => $model->name(), $all);
+        $sorted = $names;
+
+        natcasesort($sorted);
+
+        $this->assertSame(array_values($sorted), $names);
+    }
+
     public function testAllRGBProfilesAreReadable(): void
     {
         $this->assertIsArray(Finder::space('rgb')->all());
