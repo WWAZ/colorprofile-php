@@ -61,6 +61,8 @@ Usage:
       [--manifest=PATH] [--path=PROFILE_BASE_DIR] [--license-url=URL] [--sha256=HEX] \\
       [--file-in-archive=PATH_INSIDE_ZIP] [--force]
   colorprofile config set KEY VALUE
+  colorprofile config add PATH
+  colorprofile config remove PATH
   colorprofile config get KEY
   colorprofile config list
   colorprofile config unset KEY
@@ -329,13 +331,15 @@ TXT;
     {
         $action = $argv[0] ?? '';
         if ($action === '' || $action === 'help' || $action === '--help' || $action === '-h') {
-            fwrite(STDERR, "Usage: colorprofile config set|get|list|unset ...\n");
+            fwrite(STDERR, "Usage: colorprofile config set|add|remove|get|list|unset ...\n");
 
             return 1;
         }
 
         return match ($action) {
             'set' => self::cmdConfigSet($argv),
+            'add' => self::cmdConfigAdd($argv),
+            'remove' => self::cmdConfigRemove($argv),
             'get' => self::cmdConfigGet($argv),
             'list' => self::cmdConfigList(),
             'unset' => self::cmdConfigUnset($argv),
@@ -383,6 +387,48 @@ TXT;
             return 1;
         }
         echo $value . PHP_EOL;
+
+        return 0;
+    }
+
+    /**
+     * @param list<string> $argv
+     */
+    private static function cmdConfigAdd(array $argv): int
+    {
+        $path = $argv[1] ?? '';
+        if ($path === '') {
+            fwrite(STDERR, "Usage: colorprofile config add PATH\n");
+
+            return 1;
+        }
+
+        Settings::addPath($path);
+        ColorprofileCliConfig::addProfileDir($path);
+        echo 'Added ' . rtrim($path, '/\\') . PHP_EOL;
+
+        return 0;
+    }
+
+    /**
+     * @param list<string> $argv
+     */
+    private static function cmdConfigRemove(array $argv): int
+    {
+        $path = $argv[1] ?? '';
+        if ($path === '') {
+            fwrite(STDERR, "Usage: colorprofile config remove PATH\n");
+
+            return 1;
+        }
+
+        $removed = ColorprofileCliConfig::removeProfileDir($path);
+        if (! $removed) {
+            fwrite(STDERR, "Path is not registered in config: {$path}\n");
+
+            return 1;
+        }
+        echo 'Removed ' . rtrim($path, '/\\') . PHP_EOL;
 
         return 0;
     }

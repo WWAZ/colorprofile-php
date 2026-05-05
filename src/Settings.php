@@ -75,9 +75,9 @@ class SettingsClass
      */
     public function __construct()
     {
-        $configuredDir = ColorprofileCliConfig::get('profiles-dir');
-        if (is_string($configuredDir) && $configuredDir !== '') {
-            $this->profilePaths[] = $configuredDir;
+        $configuredDirs = ColorprofileCliConfig::profileDirs();
+        if ($configuredDirs !== []) {
+            $this->profilePaths = $configuredDirs;
         } else {
             $this->profilePaths[] = dirname(__DIR__) . '/storage/profiles';
         }

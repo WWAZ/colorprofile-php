@@ -94,6 +94,10 @@ final class ColorprofileCliConfig
             throw new ColorprofileException('Config value cannot be empty.');
         }
 
+        if ($key === self::KEY_PROFILES_DIR) {
+            $value = self::joinProfileDirs(self::splitProfileDirs($value));
+        }
+
         $all = self::all();
         $all[$key] = $value;
         self::writeAll($all);
@@ -105,6 +109,71 @@ final class ColorprofileCliConfig
         $all = self::all();
         unset($all[$key]);
         self::writeAll($all);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function profileDirs(): array
+    {
+        $value = self::get(self::KEY_PROFILES_DIR);
+        if (! is_string($value) || $value === '') {
+            return [];
+        }
+
+        return self::splitProfileDirs($value);
+    }
+
+    /**
+     * @param list<string> $paths
+     */
+    public static function setProfileDirs(array $paths): void
+    {
+        $normalized = self::splitProfileDirs(self::joinProfileDirs($paths));
+        $all = self::all();
+        if ($normalized === []) {
+            unset($all[self::KEY_PROFILES_DIR]);
+            self::writeAll($all);
+
+            return;
+        }
+        $all[self::KEY_PROFILES_DIR] = self::joinProfileDirs($normalized);
+        self::writeAll($all);
+    }
+
+    public static function addProfileDir(string $path): bool
+    {
+        $normalizedPath = self::normalizePath($path);
+        if ($normalizedPath === '') {
+            throw new ColorprofileException('Config value cannot be empty.');
+        }
+        $paths = self::profileDirs();
+        if (in_array($normalizedPath, $paths, true)) {
+            return false;
+        }
+        $paths[] = $normalizedPath;
+        self::setProfileDirs($paths);
+
+        return true;
+    }
+
+    public static function removeProfileDir(string $path): bool
+    {
+        $normalizedPath = self::normalizePath($path);
+        if ($normalizedPath === '') {
+            throw new ColorprofileException('Config value cannot be empty.');
+        }
+        $paths = self::profileDirs();
+        $next = array_values(array_filter(
+            $paths,
+            static fn (string $registered): bool => $registered !== $normalizedPath
+        ));
+        if (count($next) === count($paths)) {
+            return false;
+        }
+        self::setProfileDirs($next);
+
+        return true;
     }
 
     /**
@@ -129,5 +198,42 @@ final class ColorprofileCliConfig
         if (! self::isAllowedKey($key)) {
             throw new ColorprofileException('Unknown config key: ' . $key);
         }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function splitProfileDirs(string $value): array
+    {
+        $parts = explode(PATH_SEPARATOR, $value);
+        $out = [];
+        foreach ($parts as $part) {
+            $path = self::normalizePath($part);
+            if ($path === '' || in_array($path, $out, true)) {
+                continue;
+            }
+            $out[] = $path;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param list<string> $paths
+     */
+    private static function joinProfileDirs(array $paths): string
+    {
+        return implode(PATH_SEPARATOR, array_map(
+            static fn (string $path): string => self::normalizePath($path),
+            array_values(array_filter(
+                $paths,
+                static fn (string $path): bool => self::normalizePath($path) !== ''
+            ))
+        ));
+    }
+
+    private static function normalizePath(string $path): string
+    {
+        return rtrim(trim($path), '/\\');
     }
 }

@@ -25,6 +25,10 @@ composer require wwaz/colorprofile-php
 # Configure profiles root (contains rgb/ and cmyk/)
 vendor/bin/colorprofile config set profiles-dir /absolute/path/to/profiles_root
 
+# Add/remove additional profile roots
+vendor/bin/colorprofile config add /absolute/path/to/another_profiles_root
+vendor/bin/colorprofile config remove /absolute/path/to/another_profiles_root
+
 # Install a curated profile
 vendor/bin/colorprofile install ISOcoated_v2_eci
 ```
@@ -89,6 +93,19 @@ vendor/bin/colorprofile config list
 
 Optional env var:
 - `COLORPROFILE_CONFIG_FILE` to point to a custom CLI config JSON file.
+
+### Manage profile roots in config
+
+```bash
+# Replace configured paths with one root
+vendor/bin/colorprofile config set profiles-dir /absolute/path/to/profiles_root
+
+# Append another root (keeps existing roots)
+vendor/bin/colorprofile config add /absolute/path/to/another_profiles_root
+
+# Remove one root
+vendor/bin/colorprofile config remove /absolute/path/to/another_profiles_root
+```
 
 ## PHP usage
 

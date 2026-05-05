@@ -141,6 +141,32 @@ final class ColorprofileTest extends TestCase
         }
     }
 
+    public function testFinderReadsMultipleConfiguredProfilePathsFromCliConfig(): void
+    {
+        $configPath = sys_get_temp_dir() . '/wwaz_cp_cfg_' . bin2hex(random_bytes(4)) . '.json';
+        $extraBase = sys_get_temp_dir() . '/wwaz_cp_extra_' . bin2hex(random_bytes(4));
+        mkdir($extraBase . '/rgb', 0755, true);
+        mkdir($extraBase . '/cmyk', 0755, true);
+        copy(self::$fixtureProfiles . '/cmyk/TEST_PROFILE.icc', $extraBase . '/cmyk/EXTRA_PROFILE.icc');
+
+        $payload = [
+            'profiles-dir' => self::$tempProfiles . PATH_SEPARATOR . $extraBase,
+        ];
+        file_put_contents($configPath, json_encode($payload, JSON_THROW_ON_ERROR));
+
+        putenv('COLORPROFILE_CONFIG_FILE=' . $configPath);
+        $_ENV['COLORPROFILE_CONFIG_FILE'] = $configPath;
+        self::resetFinderFacade();
+        self::resetSettingsSingleton();
+
+        try {
+            $this->assertNotNull(Finder::find('EXTRA_PROFILE'));
+        } finally {
+            self::rrmdir($extraBase);
+            @unlink($configPath);
+        }
+    }
+
     public function testAllProfilesAreReadable(): void
     {
         $this->assertIsArray(Finder::all());

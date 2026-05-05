@@ -210,6 +210,54 @@ final class ProfileInstallerTest extends TestCase
         }
     }
 
+    public function testColorprofileCommandConfigAddAndRemovePath(): void
+    {
+        $configPath = sys_get_temp_dir() . '/wwaz_cp_cli_cfg_' . bin2hex(random_bytes(4)) . '.json';
+        $baseA = sys_get_temp_dir() . '/wwaz_cp_cfgbase_a_' . bin2hex(random_bytes(4));
+        $baseB = sys_get_temp_dir() . '/wwaz_cp_cfgbase_b_' . bin2hex(random_bytes(4));
+        mkdir($baseA, 0755, true);
+        mkdir($baseB, 0755, true);
+        putenv('COLORPROFILE_CONFIG_FILE=' . $configPath);
+        $_ENV['COLORPROFILE_CONFIG_FILE'] = $configPath;
+
+        try {
+            ob_start();
+            $setCode = ColorprofileCommand::run(['vendor/bin/colorprofile', 'config', 'set', 'profiles-dir', $baseA]);
+            ob_end_clean();
+            $this->assertSame(0, $setCode);
+
+            ob_start();
+            $addCode = ColorprofileCommand::run(['vendor/bin/colorprofile', 'config', 'add', $baseB]);
+            $addOutput = (string) ob_get_clean();
+            $this->assertSame(0, $addCode);
+            $this->assertStringContainsString('Added', $addOutput);
+
+            ob_start();
+            $listCode = ColorprofileCommand::run(['vendor/bin/colorprofile', 'config', 'list']);
+            $listOutput = (string) ob_get_clean();
+            $this->assertSame(0, $listCode);
+            $this->assertStringContainsString('profiles-dir=' . $baseA . PATH_SEPARATOR . $baseB, $listOutput);
+
+            ob_start();
+            $removeCode = ColorprofileCommand::run(['vendor/bin/colorprofile', 'config', 'remove', $baseB]);
+            $removeOutput = (string) ob_get_clean();
+            $this->assertSame(0, $removeCode);
+            $this->assertStringContainsString('Removed', $removeOutput);
+
+            ob_start();
+            $listAfterCode = ColorprofileCommand::run(['vendor/bin/colorprofile', 'config', 'list']);
+            $listAfterOutput = (string) ob_get_clean();
+            $this->assertSame(0, $listAfterCode);
+            $this->assertStringContainsString('profiles-dir=' . $baseA, $listAfterOutput);
+        } finally {
+            $this->rrmdir($baseA);
+            $this->rrmdir($baseB);
+            @unlink($configPath);
+            putenv('COLORPROFILE_CONFIG_FILE');
+            unset($_ENV['COLORPROFILE_CONFIG_FILE']);
+        }
+    }
+
     public function testDefaultProfileBaseDirUsesConfigWhenEnvUnset(): void
     {
         $configPath = sys_get_temp_dir() . '/wwaz_cp_cli_cfg_' . bin2hex(random_bytes(4)) . '.json';

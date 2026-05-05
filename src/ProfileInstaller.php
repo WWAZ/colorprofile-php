@@ -26,7 +26,10 @@ final class ProfileInstaller
         }
         $configured = ColorprofileCliConfig::get('profiles-dir');
         if (is_string($configured) && $configured !== '') {
-            return rtrim($configured, DIRECTORY_SEPARATOR);
+            $configuredPaths = ColorprofileCliConfig::profileDirs();
+            if ($configuredPaths !== []) {
+                return rtrim($configuredPaths[0], DIRECTORY_SEPARATOR);
+            }
         }
 
         return dirname(__DIR__) . '/storage/profiles';
