@@ -1,0 +1,11 @@
+parameters:
+    level: 0
+    paths:
+        - src/Console
+        - src/ProfileArchive.php
+        - src/ProfileDownloader.php
+        - src/ProfileInstaller.php
+        - src/ProfileManifest.php
+        - tests/Unit/ProfileInstallerTest.php
+        - tests/Unit/SettingsTest.php
+    tmpDir: .phpstan
