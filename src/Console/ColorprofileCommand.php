@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace wwaz\Colorprofile\Console;
 
 use wwaz\Colorprofile\ColorprofileException;
+use wwaz\Colorprofile\Model;
 use wwaz\Colorprofile\ProfileDownloader;
 use wwaz\Colorprofile\ProfileInstaller;
 use wwaz\Colorprofile\ProfileManifest;
-use wwaz\Colorprofile\Settings;
 
 final class ColorprofileCommand
 {
@@ -27,7 +27,9 @@ final class ColorprofileCommand
                 'info' => self::cmdInfo($argv),
                 'install' => self::cmdInstall($argv),
                 'install-url' => self::cmdInstallUrl($argv),
+                'remove' => self::cmdRemove($argv),
                 'config' => self::cmdConfig($argv),
+                'init' => self::cmdInit($argv),
                 'help', '--help', '-h' => self::cmdHelp(),
                 default => self::unknown($cmd),
             };
@@ -51,34 +53,26 @@ final class ColorprofileCommand
 wwaz/colorprofile-php — ICC profile installer (CLI)
 
 Usage:
+  colorprofile init [--force]
   colorprofile list registry [--manifest=PATH]
-  colorprofile list installed [--space=rgb|cmyk] [--path=PROFILE_BASE_DIR]
-  colorprofile list paths [--path=PROFILE_BASE_DIR]
+  colorprofile list installed [--space=rgb|cmyk]
   colorprofile info NAME [--manifest=PATH]
-  colorprofile install NAME [--manifest=PATH] [--path=PROFILE_BASE_DIR] [--force]
-  colorprofile install --all [--manifest=PATH] [--path=PROFILE_BASE_DIR]
+  colorprofile install NAME [--manifest=PATH] [--force]
+  colorprofile install all [--manifest=PATH]
+  colorprofile install --rgb|--cmyk [--manifest=PATH]
   colorprofile install-url URL --space=rgb|cmyk --name=Basename \\
-      [--manifest=PATH] [--path=PROFILE_BASE_DIR] [--license-url=URL] [--sha256=HEX] \\
+      [--manifest=PATH] [--license-url=URL] [--sha256=HEX] \\
       [--file-in-archive=PATH_INSIDE_ZIP] [--force]
-  colorprofile config set KEY VALUE
-  colorprofile config add PATH
-  colorprofile config remove PATH
-  colorprofile config get KEY
-  colorprofile config list
-  colorprofile config unset KEY
-
-Environment:
-  COLORPROFILE_PROFILES_DIR  Base directory containing rgb/ and cmyk/ subfolders.
-  COLORPROFILE_CONFIG_FILE   Optional path to the CLI config JSON file.
+  colorprofile remove NAME_OR_PATH
+  colorprofile config set path VALUE
+  colorprofile config set default-rgb NAME_OR_PATH
+  colorprofile config set default-cmyk NAME_OR_PATH
+  colorprofile config get path|default-rgb|default-cmyk
 
 Notes:
-  Config keys:
-    profiles-dir
-    default-profile-rgb
-    default-profile-cmyk
-  install --all only installs profiles marked safeForBatchInstall in the registry manifest.
-  install --all shows a single-line progress bar on interactive terminals; set NO_COLOR to disable ANSI colors.
-  install --all prints only a short summary on STDERR when done (no per-profile paths on STDOUT).
+  Config file path: <project-root>/.colorprofile.config.json
+  Run `colorprofile init` once after composer require.
+  install all only installs profiles marked safeForBatchInstall in the registry manifest.
   install-url is a deliberate user action; legal compliance for third-party URLs is your responsibility.
   --force overwrites existing .icc and .license.json files.
 
@@ -95,7 +89,7 @@ TXT;
     {
         $sub = $argv[0] ?? '';
         if ($sub === '') {
-            fwrite(STDERR, "Usage: colorprofile list registry|installed|paths ...\n");
+            fwrite(STDERR, "Usage: colorprofile list registry|installed ...\n");
 
             return 1;
         }
@@ -103,7 +97,6 @@ TXT;
         return match ($sub) {
             'registry' => self::cmdListRegistry(array_slice($argv, 1)),
             'installed' => self::cmdListInstalled(array_slice($argv, 1)),
-            'paths' => self::cmdListPaths(array_slice($argv, 1)),
             default => self::unknown('list ' . $sub),
         };
     }
@@ -129,11 +122,6 @@ TXT;
     private static function cmdListInstalled(array $argv): int
     {
         $opts = self::parseOpts($argv);
-        $base = self::resolvePathOverride($opts);
-        if ($base !== null) {
-            putenv('COLORPROFILE_PROFILES_DIR=' . $base);
-            $_ENV['COLORPROFILE_PROFILES_DIR'] = $base;
-        }
 
         $space = isset($opts['space']) ? (string) $opts['space'] : null;
         if ($space !== null && $space !== '' && $space !== 'rgb' && $space !== 'cmyk') {
@@ -146,26 +134,7 @@ TXT;
             : $finder->all();
 
         foreach ($models as $model) {
-            echo $model->name() . "\t" . $model->space() . "\t" . $model->filename() . PHP_EOL;
-        }
-
-        return 0;
-    }
-
-    /**
-     * @param list<string> $argv
-     */
-    private static function cmdListPaths(array $argv): int
-    {
-        $opts = self::parseOpts($argv);
-        $base = self::resolvePathOverride($opts);
-        if ($base !== null) {
-            putenv('COLORPROFILE_PROFILES_DIR=' . $base);
-            $_ENV['COLORPROFILE_PROFILES_DIR'] = $base;
-        }
-
-        foreach (Settings::getPaths() as $path) {
-            echo $path . PHP_EOL;
+            echo $model->filename() . PHP_EOL;
         }
 
         return 0;
@@ -185,10 +154,21 @@ TXT;
         $opts = self::parseOpts(array_slice($argv, 1));
         $manifest = new ProfileManifest($opts['manifest'] ?? null);
         $entry = $manifest->get($name);
-        if ($entry === null) {
-            throw new ColorprofileException('Unknown profile: ' . $name);
+        $finder = new \wwaz\Colorprofile\Finder();
+        $installed = $finder->find($name);
+        if ($entry === null && $installed === null) {
+            throw new ColorprofileException('Unknown profile: ' . $name . ' (registry + installed)');
         }
-        echo json_encode($entry, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+        $payload = [
+            'name' => $installed?->name() ?? ($entry['name'] ?? $name),
+            'space' => $installed?->space() ?? ($entry['space'] ?? null),
+            'filename' => $installed?->filename(),
+            'isDefault' => self::isDefaultProfile($installed),
+            'source' => $entry['source'] ?? null,
+            'registry' => $entry,
+        ];
+
+        echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;
 
         return 0;
     }
@@ -199,34 +179,38 @@ TXT;
     private static function cmdInstall(array $argv): int
     {
         $opts = self::parseOpts($argv);
-        $all = ! empty($opts['all']);
+        $subject = $opts['_positional'][0] ?? '';
+        $batchSpace = self::batchInstallSpace($opts);
+        $all = $subject === 'all' || !empty($opts['all']) || $batchSpace !== null;
         $force = ! empty($opts['force']);
-        $base = self::resolvePathOverride($opts);
-        if ($base !== null) {
-            putenv('COLORPROFILE_PROFILES_DIR=' . $base);
-            $_ENV['COLORPROFILE_PROFILES_DIR'] = $base;
+
+        if (!$all && $subject === '') {
+            fwrite(STDERR, "Usage: colorprofile install NAME   or   colorprofile install all|--rgb|--cmyk\n");
+
+            return 1;
         }
+        if ($batchSpace !== null && $subject !== '' && $subject !== 'all') {
+            throw new ColorprofileException('Cannot combine --' . $batchSpace . ' with profile name: ' . $subject);
+        }
+
+        ColorprofileCliConfig::resolvedProfilesDir();
 
         $manifest = new ProfileManifest($opts['manifest'] ?? null);
 
         if ($all) {
-            $total = count($manifest->allSafeForBatch());
+            $batchEntries = $manifest->allSafeForBatch($batchSpace);
+            $total = count($batchEntries);
             if ($total === 0) {
-                fwrite(STDERR, "No profiles marked safeForBatchInstall in the manifest.\n");
+                $scope = $batchSpace !== null ? ' for ' . $batchSpace : '';
+                fwrite(STDERR, "No profiles marked safeForBatchInstall{$scope} in the manifest.\n");
 
                 return 0;
             }
-            $ttyStderr = function_exists('stream_isatty') && @stream_isatty(STDERR);
-            $noColorEnv = getenv('NO_COLOR');
-            $useColor = $ttyStderr
-                && ! (is_string($noColorEnv) && $noColorEnv !== '')
-                && getenv('TERM') !== 'dumb';
-
-            fwrite(STDERR, "Batch install: {$total} profile(s).\n");
+            $scope = $batchSpace !== null ? ' (' . $batchSpace . ')' : '';
+            fwrite(STDERR, "Batch install{$scope}: {$total} profile(s).\n");
             fflush(STDERR);
 
-            $progress = new BatchInstallProgress($ttyStderr, $useColor);
-            $progress->setTotal($total);
+            $progress = self::createInstallProgress($total);
 
             $downloader = new ProfileDownloader();
             $downloader->setDownloadProgressHandler(static function (int $dltotal, int $dlnow) use ($progress): void {
@@ -244,7 +228,7 @@ TXT;
             $skipped = 0;
             try {
                 $index = 0;
-                foreach ($installer->installAllSafeForBatch(false, ProfileInstaller::defaultProfileBaseDir(), $beforeEach) as $row) {
+                foreach ($installer->installAllSafeForBatch(false, null, $beforeEach, $batchSpace) as $row) {
                     $index++;
                     $progress->stepFinished($index, $row['profile']);
                     $progress->clearProgressLine();
@@ -257,23 +241,34 @@ TXT;
             } finally {
                 $downloader->setDownloadProgressHandler(null);
             }
-            if ($ttyStderr) {
+            if (self::stderrIsTty()) {
                 fwrite(STDERR, PHP_EOL);
             }
+            self::ensureBatchDefaults($batchEntries, $batchSpace);
             fwrite(STDERR, "Batch install complete: {$installed} installed, {$skipped} skipped.\n");
 
             return 0;
         }
 
-        $installer = new ProfileInstaller($manifest);
+        $name = $subject;
+        $progress = self::createInstallProgress(1);
+        $downloader = new ProfileDownloader();
+        $downloader->setDownloadProgressHandler(static function (int $dltotal, int $dlnow) use ($progress): void {
+            $progress->onDownloadProgress($dltotal, $dlnow);
+        });
+        $installer = new ProfileInstaller($manifest, $downloader);
 
-        $name = $opts['_positional'][0] ?? '';
-        if ($name === '') {
-            fwrite(STDERR, "Usage: colorprofile install NAME   or   colorprofile install --all\n");
-
-            return 1;
+        $progress->beginProfile(1, $name);
+        try {
+            $r = $installer->installRegistryProfile($name, $force, null);
+            $progress->stepFinished(1, $name);
+            $progress->clearProgressLine();
+        } finally {
+            $downloader->setDownloadProgressHandler(null);
         }
-        $r = $installer->installRegistryProfile($name, $force, ProfileInstaller::defaultProfileBaseDir());
+        if (self::stderrIsTty()) {
+            fwrite(STDERR, PHP_EOL);
+        }
         echo 'Installed ' . $name . ' -> ' . $r['installed'] . PHP_EOL;
         echo 'License metadata -> ' . $r['license'] . PHP_EOL;
 
@@ -300,26 +295,82 @@ TXT;
             return 1;
         }
         $force = ! empty($opts['force']);
-        $base = self::resolvePathOverride($opts);
-        if ($base !== null) {
-            putenv('COLORPROFILE_PROFILES_DIR=' . $base);
-            $_ENV['COLORPROFILE_PROFILES_DIR'] = $base;
-        }
+
+        ColorprofileCliConfig::resolvedProfilesDir();
 
         $manifest = new ProfileManifest($opts['manifest'] ?? null);
-        $installer = new ProfileInstaller($manifest);
-        $r = $installer->installFromUserUrl(
-            $url,
-            $space,
-            $name,
-            isset($opts['license-url']) ? (string) $opts['license-url'] : null,
-            isset($opts['sha256']) ? (string) $opts['sha256'] : null,
-            isset($opts['file-in-archive']) ? (string) $opts['file-in-archive'] : null,
-            $force,
-            ProfileInstaller::defaultProfileBaseDir(),
-        );
+
+        $progress = self::createInstallProgress(1);
+        $downloader = new ProfileDownloader();
+        $downloader->setDownloadProgressHandler(static function (int $dltotal, int $dlnow) use ($progress): void {
+            $progress->onDownloadProgress($dltotal, $dlnow);
+        });
+        $installer = new ProfileInstaller($manifest, $downloader);
+
+        $progress->beginProfile(1, (string) $name);
+        try {
+            $r = $installer->installFromUserUrl(
+                $url,
+                $space,
+                $name,
+                isset($opts['license-url']) ? (string) $opts['license-url'] : null,
+                isset($opts['sha256']) ? (string) $opts['sha256'] : null,
+                isset($opts['file-in-archive']) ? (string) $opts['file-in-archive'] : null,
+                $force,
+                null,
+            );
+            $progress->stepFinished(1, (string) $name);
+            $progress->clearProgressLine();
+        } finally {
+            $downloader->setDownloadProgressHandler(null);
+        }
+        if (self::stderrIsTty()) {
+            fwrite(STDERR, PHP_EOL);
+        }
         echo 'Installed ' . $name . ' -> ' . $r['installed'] . PHP_EOL;
         echo 'License metadata -> ' . $r['license'] . PHP_EOL;
+
+        return 0;
+    }
+
+    /**
+     * @param list<string> $argv
+     */
+    private static function cmdRemove(array $argv): int
+    {
+        $search = $argv[0] ?? '';
+        if ($search === '') {
+            fwrite(STDERR, "Usage: colorprofile remove NAME_OR_PATH\n");
+
+            return 1;
+        }
+
+        $finder = new \wwaz\Colorprofile\Finder();
+        $model = $finder->find($search);
+        if ($model === null && is_file($search)) {
+            $model = $finder->find(pathinfo($search, PATHINFO_BASENAME));
+        }
+        if ($model === null) {
+            throw new ColorprofileException('Installed profile not found: ' . $search);
+        }
+
+        $icc = $model->filename();
+        $license = dirname($icc) . DIRECTORY_SEPARATOR . $model->name() . '.license.json';
+        if (is_file($icc) && !@unlink($icc)) {
+            throw new ColorprofileException('Could not remove profile file: ' . $icc);
+        }
+        if (is_file($license) && !@unlink($license)) {
+            throw new ColorprofileException('Could not remove license file: ' . $license);
+        }
+
+        $defaultKey = 'default-' . $model->space();
+        $currentDefault = ColorprofileCliConfig::get($defaultKey);
+        if ($currentDefault !== null && pathinfo($currentDefault, PATHINFO_FILENAME) === $model->name()) {
+            ColorprofileCliConfig::unset($defaultKey);
+            fwrite(STDERR, 'Warning: removed default ' . $model->space() . " profile. Set a new default with config set.\n");
+        }
+
+        echo 'Removed ' . $model->name() . PHP_EOL;
 
         return 0;
     }
@@ -331,18 +382,14 @@ TXT;
     {
         $action = $argv[0] ?? '';
         if ($action === '' || $action === 'help' || $action === '--help' || $action === '-h') {
-            fwrite(STDERR, "Usage: colorprofile config set|add|remove|get|list|unset ...\n");
+            fwrite(STDERR, "Usage: colorprofile config set|get ...\n");
 
             return 1;
         }
 
         return match ($action) {
             'set' => self::cmdConfigSet($argv),
-            'add' => self::cmdConfigAdd($argv),
-            'remove' => self::cmdConfigRemove($argv),
             'get' => self::cmdConfigGet($argv),
-            'list' => self::cmdConfigList(),
-            'unset' => self::cmdConfigUnset($argv),
             default => self::unknown('config ' . $action),
         };
     }
@@ -360,6 +407,9 @@ TXT;
             return 1;
         }
         self::validateConfigSet($key, $value);
+        if ($key === 'path') {
+            self::moveProfilesToNewPath($value, !empty(self::parseOpts(array_slice($argv, 3))['force']));
+        }
         ColorprofileCliConfig::set($key, $value);
         echo $key . '=' . ColorprofileCliConfig::get($key) . PHP_EOL;
 
@@ -373,7 +423,7 @@ TXT;
     {
         $key = $argv[1] ?? '';
         if ($key === '') {
-            fwrite(STDERR, "Usage: colorprofile config get KEY\n");
+            fwrite(STDERR, "Usage: colorprofile config get path|default-rgb|default-cmyk\n");
 
             return 1;
         }
@@ -391,103 +441,24 @@ TXT;
         return 0;
     }
 
-    /**
-     * @param list<string> $argv
-     */
-    private static function cmdConfigAdd(array $argv): int
-    {
-        $path = $argv[1] ?? '';
-        if ($path === '') {
-            fwrite(STDERR, "Usage: colorprofile config add PATH\n");
-
-            return 1;
-        }
-
-        Settings::addPath($path);
-        ColorprofileCliConfig::addProfileDir($path);
-        echo 'Added ' . rtrim($path, '/\\') . PHP_EOL;
-
-        return 0;
-    }
-
-    /**
-     * @param list<string> $argv
-     */
-    private static function cmdConfigRemove(array $argv): int
-    {
-        $path = $argv[1] ?? '';
-        if ($path === '') {
-            fwrite(STDERR, "Usage: colorprofile config remove PATH\n");
-
-            return 1;
-        }
-
-        $removed = ColorprofileCliConfig::removeProfileDir($path);
-        if (! $removed) {
-            fwrite(STDERR, "Path is not registered in config: {$path}\n");
-
-            return 1;
-        }
-        echo 'Removed ' . rtrim($path, '/\\') . PHP_EOL;
-
-        return 0;
-    }
-
-    private static function cmdConfigList(): int
-    {
-        $all = ColorprofileCliConfig::all();
-        if ($all === []) {
-            fwrite(STDERR, "Config is empty.\n");
-
-            return 0;
-        }
-        foreach (ColorprofileCliConfig::allowedKeys() as $key) {
-            if (isset($all[$key])) {
-                echo $key . '=' . $all[$key] . PHP_EOL;
-            }
-        }
-
-        return 0;
-    }
-
-    /**
-     * @param list<string> $argv
-     */
-    private static function cmdConfigUnset(array $argv): int
-    {
-        $key = $argv[1] ?? '';
-        if ($key === '') {
-            fwrite(STDERR, "Usage: colorprofile config unset KEY\n");
-
-            return 1;
-        }
-        ColorprofileCliConfig::unset($key);
-        echo 'Unset ' . $key . PHP_EOL;
-
-        return 0;
-    }
-
     private static function validateConfigSet(string $key, string $value): void
     {
-        if (! ColorprofileCliConfig::isAllowedKey($key)) {
-            throw new ColorprofileException('Unknown config key: ' . $key);
-        }
-
-        if ($key === 'profiles-dir') {
-            Settings::addPath($value);
-
+        if ($key === 'path') {
             return;
         }
 
-        if ($key === 'default-profile-rgb') {
+        if ($key === 'default-rgb') {
             self::validateProfileNameForSpace($value, 'rgb');
 
             return;
         }
 
-        if ($key === 'default-profile-cmyk') {
+        if ($key === 'default-cmyk') {
             self::validateProfileNameForSpace($value, 'cmyk');
+            return;
         }
+
+        throw new ColorprofileException('Unknown config key: ' . $key);
     }
 
     private static function validateProfileNameForSpace(string $name, string $space): void
@@ -498,9 +469,9 @@ TXT;
             return;
         }
 
-        $base = ProfileInstaller::defaultProfileBaseDir();
-        $local = $base . DIRECTORY_SEPARATOR . $space . DIRECTORY_SEPARATOR . $name . '.icc';
-        if (is_file($local)) {
+        $finder = new \wwaz\Colorprofile\Finder();
+        $local = $finder->find($name);
+        if ($local !== null && $local->space() === $space) {
             return;
         }
 
@@ -509,24 +480,129 @@ TXT;
         );
     }
 
+    private static function moveProfilesToNewPath(string $newPath, bool $force): void
+    {
+        $oldBase = ColorprofileCliConfig::resolvedProfilesDir();
+        $configPath = ColorprofileCliConfig::path();
+        $newBase = \wwaz\Colorprofile\Config\ConfigStore::resolvePath($configPath, $newPath);
+
+        foreach ([$newBase, $newBase . DIRECTORY_SEPARATOR . 'rgb', $newBase . DIRECTORY_SEPARATOR . 'cmyk'] as $dir) {
+            if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+                throw new ColorprofileException('Cannot create target directory: ' . $dir);
+            }
+            if (!is_writable($dir)) {
+                throw new ColorprofileException('Target directory not writable: ' . $dir);
+            }
+        }
+
+        if (!is_dir($oldBase)) {
+            return;
+        }
+
+        foreach (['rgb', 'cmyk'] as $space) {
+            $sourceDir = $oldBase . DIRECTORY_SEPARATOR . $space;
+            if (!is_dir($sourceDir)) {
+                continue;
+            }
+            foreach ((array)scandir($sourceDir) as $filename) {
+                if ($filename === '.' || $filename === '..') {
+                    continue;
+                }
+                $source = $sourceDir . DIRECTORY_SEPARATOR . $filename;
+                if (!is_file($source)) {
+                    continue;
+                }
+                $target = $newBase . DIRECTORY_SEPARATOR . $space . DIRECTORY_SEPARATOR . $filename;
+                if (is_file($target) && !$force) {
+                    throw new ColorprofileException('File collision while moving profiles: ' . $target . ' (use --force)');
+                }
+                if (is_file($target) && $force && !@unlink($target)) {
+                    throw new ColorprofileException('Cannot overwrite existing file: ' . $target);
+                }
+                if (!@rename($source, $target)) {
+                    if (!@copy($source, $target) || !@unlink($source)) {
+                        throw new ColorprofileException('Failed to move profile file: ' . $source . ' -> ' . $target);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * @param list<string> $argv
+     */
+    private static function cmdInit(array $argv): int
+    {
+        $opts = self::parseOpts($argv);
+        $force = !empty($opts['force']);
+        ColorprofileCliConfig::initialize($force);
+        echo "Initialized .colorprofile.config.json\n";
+
+        return 0;
+    }
+
+    private static function isDefaultProfile(?Model $model): bool
+    {
+        if ($model === null) {
+            return false;
+        }
+
+        $default = ColorprofileCliConfig::get('default-' . $model->space());
+        if ($default === null) {
+            return false;
+        }
+
+        return pathinfo($default, PATHINFO_FILENAME) === $model->name();
+    }
+
     /**
      * @param array<string, mixed> $opts
      */
-    private static function resolvePathOverride(array $opts): ?string
+    private static function batchInstallSpace(array $opts): ?string
     {
-        if (isset($opts['path']) && is_string($opts['path']) && $opts['path'] !== '') {
-            return $opts['path'];
-        }
-        $env = getenv('COLORPROFILE_PROFILES_DIR');
-        if (is_string($env) && $env !== '') {
-            return null;
-        }
-        $configured = ColorprofileCliConfig::get('profiles-dir');
-        if ($configured !== null && $configured !== '') {
-            return $configured;
+        $rgb = !empty($opts['rgb']);
+        $cmyk = !empty($opts['cmyk']);
+        if ($rgb && $cmyk) {
+            throw new ColorprofileException('Use only one batch install space: --rgb or --cmyk');
         }
 
-        return null;
+        return $rgb ? 'rgb' : ($cmyk ? 'cmyk' : null);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $entries
+     */
+    private static function ensureBatchDefaults(array $entries, ?string $space): void
+    {
+        foreach ($entries as $entry) {
+            $entrySpace = (string) ($entry['space'] ?? '');
+            if ($space !== null && $entrySpace !== $space) {
+                continue;
+            }
+            $key = 'default-' . $entrySpace;
+            if (($entrySpace === 'rgb' || $entrySpace === 'cmyk') && ColorprofileCliConfig::get($key) === null) {
+                ColorprofileCliConfig::set($key, (string) $entry['name']);
+            }
+        }
+    }
+
+    private static function createInstallProgress(int $total): BatchInstallProgress
+    {
+        $ttyStderr = self::stderrIsTty();
+        $noColorEnv = getenv('NO_COLOR');
+        $useColor = $ttyStderr
+            && ! (is_string($noColorEnv) && $noColorEnv !== '')
+            && getenv('TERM') !== 'dumb';
+
+        $progress = new BatchInstallProgress($ttyStderr, $useColor);
+        $progress->setTotal($total);
+
+        return $progress;
+    }
+
+    private static function stderrIsTty(): bool
+    {
+        return function_exists('stream_isatty') && @stream_isatty(STDERR);
     }
 
     /**
@@ -557,7 +633,7 @@ TXT;
             }
             $k = $a;
             $next = $argv[$i + 1] ?? null;
-            if ($k === 'all' || $k === 'force') {
+            if ($k === 'all' || $k === 'force' || $k === 'rgb' || $k === 'cmyk') {
                 $out[$k] = true;
 
                 continue;

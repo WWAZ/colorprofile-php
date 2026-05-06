@@ -1,0 +1,14 @@
+{
+    "profileName": "sRGB_v4_ICC_preference",
+    "space": "rgb",
+    "installedAt": "2026-05-06T13:13:01+00:00",
+    "sourceType": "registry",
+    "legalStatus": "curated",
+    "source": "ICC",
+    "kind": "file",
+    "sourceUrl": "https://registry.color.org/rgb-registry/profiles/sRGB_v4_ICC_preference.icc",
+    "fileInArchive": null,
+    "verifiedSha256": "83174717332326ddc198d9df188a4daec27b8979ba152cebbfc470c793d0bb11",
+    "licenseUrl": "https://registry.color.org/rgb-registry/srgbprofiles",
+    "licenseSummary": "ICC sRGB v4 preference profile; terms of use are stated on the ICC registry page."
+}

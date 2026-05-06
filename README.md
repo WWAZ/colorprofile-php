@@ -22,15 +22,11 @@ composer require wwaz/colorprofile-php
 ## Quickstart
 
 ```bash
-# Configure profiles root (contains rgb/ and cmyk/)
-vendor/bin/colorprofile config set profiles-dir /absolute/path/to/profiles_root
+# Initialize config and storage folders
+vendor/bin/colorprofile init
 
-# Add/remove additional profile roots
-vendor/bin/colorprofile config add /absolute/path/to/another_profiles_root
-vendor/bin/colorprofile config remove /absolute/path/to/another_profiles_root
-
-# Install a curated profile
-vendor/bin/colorprofile install ISOcoated_v2_eci
+# Install curated profiles and set defaults (if missing)
+vendor/bin/colorprofile install all
 ```
 
 ```php
@@ -49,17 +45,14 @@ vendor/bin/colorprofile list registry
 vendor/bin/colorprofile info ISOcoated_v2_eci
 ```
 
-### List installed profiles and profile paths
+### List installed profiles
 
 ```bash
-# Installed profiles from registered paths
+# Installed profiles from configured path
 vendor/bin/colorprofile list installed
 
 # Installed profiles limited to one color space
 vendor/bin/colorprofile list installed --space=cmyk
-
-# Registered profile base directories
-vendor/bin/colorprofile list paths
 ```
 
 ### Install profiles
@@ -69,42 +62,58 @@ vendor/bin/colorprofile list paths
 vendor/bin/colorprofile install ISOcoated_v2_eci
 
 # All profiles marked safeForBatchInstall in the registry
-vendor/bin/colorprofile install --all
+vendor/bin/colorprofile install all
+
+# Only safe batch profiles for one color space
+vendor/bin/colorprofile install --rgb
+vendor/bin/colorprofile install --cmyk
 
 # Install from a URL you trust
 vendor/bin/colorprofile install-url https://example.com/foo.icc --space=cmyk --name=Foo \
   --license-url=https://example.com/terms --sha256=...
 ```
 
+### Remove profiles
+
+```bash
+vendor/bin/colorprofile remove ISOcoated_v2_eci
+# or
+vendor/bin/colorprofile remove /absolute/path/to/profile.icc
+```
+
 ### Configure defaults
 
 ```bash
-vendor/bin/colorprofile config set default-profile-cmyk ISOcoated_v2_eci
-vendor/bin/colorprofile config set default-profile-rgb sRGB_v4_ICC_preference
-vendor/bin/colorprofile config list
+vendor/bin/colorprofile config set default-cmyk ISOcoated_v2_eci
+vendor/bin/colorprofile config set default-rgb sRGB_v4_ICC_preference
+vendor/bin/colorprofile config get default-cmyk
+vendor/bin/colorprofile config get default-rgb
+vendor/bin/colorprofile config get path
 ```
 
-### Configuration precedence
+### Configuration bootstrap
 
-1. CLI `--path=/absolute/path`
-2. Environment variable `COLORPROFILE_PROFILES_DIR`
-3. Persisted CLI config (`profiles-dir`)
-4. Package default: `<package>/storage/profiles`
+Configuration file location:
 
-Optional env var:
-- `COLORPROFILE_CONFIG_FILE` to point to a custom CLI config JSON file.
+`<project-root>/.colorprofile.config.json`
 
-### Manage profile roots in config
+`colorprofile` never auto-creates the config during normal API calls.
+If the file is missing, commands and API calls throw an exception with guidance to run:
 
 ```bash
-# Replace configured paths with one root
-vendor/bin/colorprofile config set profiles-dir /absolute/path/to/profiles_root
+vendor/bin/colorprofile init
+```
 
-# Append another root (keeps existing roots)
-vendor/bin/colorprofile config add /absolute/path/to/another_profiles_root
+Default config created by `init`:
 
-# Remove one root
-vendor/bin/colorprofile config remove /absolute/path/to/another_profiles_root
+```json
+{
+  "path": "./storage/profiles",
+  "default": {
+    "rgb": null,
+    "cmyk": null
+  }
+}
 ```
 
 ## PHP usage
@@ -135,6 +144,19 @@ wwaz\Colorprofile\Settings::path('/your/path/to/profiles');
 wwaz\Colorprofile\Settings::defaultProfile('cmyk', 'ISOcoated_v2_eci');
 wwaz\Colorprofile\Settings::defaultProfile('rgb', 'sRGB_v4_ICC_preference');
 ```
+
+## Upgrading from 1.x
+
+- Multi-path support has been removed.
+- Removed commands:
+  - `colorprofile config add ...`
+  - `colorprofile config remove ...`
+  - `colorprofile list paths`
+  - `colorprofile install --all` (use `colorprofile install all`)
+- New bootstrap flow:
+  1. `composer require wwaz/colorprofile-php`
+  2. `vendor/bin/colorprofile init`
+  3. `vendor/bin/colorprofile install all`
 
 ## Quality checks
 

@@ -63,10 +63,13 @@ final class ProfileManifest
     /**
      * @return list<array<string, mixed>>
      */
-    public function allSafeForBatch(): array
+    public function allSafeForBatch(?string $space = null): array
     {
         $out = [];
         foreach ($this->byName as $entry) {
+            if ($space !== null && ($entry['space'] ?? null) !== $space) {
+                continue;
+            }
             if (! empty($entry['safeForBatchInstall']) && ! empty($entry['redistributable'])) {
                 $out[] = $entry;
             }

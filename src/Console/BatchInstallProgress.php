@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace wwaz\Colorprofile\Console;
 
 /**
- * Single-line STDERR progress for {@see ColorprofileCommand} install --all.
+ * Single-line STDERR progress for {@see ColorprofileCommand} install commands.
  */
 final class BatchInstallProgress
 {

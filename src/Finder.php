@@ -13,38 +13,6 @@ class Finder
     protected $space;
 
     /**
-     * Adds new profile path.
-     * 
-     * @param string $path
-     * @return bool
-     */
-    public function addPath($path)
-    {
-        return \wwaz\Colorprofile\Settings::addPath($path);
-    }
-
-     /**
-     * Returns registered profile paths.
-     * 
-     * @return array
-     */
-    public function getPaths()
-    {
-        return \wwaz\Colorprofile\Settings::getPaths();
-    }
-
-    /**
-     * Removes profile path.
-     * 
-     * @param string $path
-     * @return bool
-     */
-    public function removePath($path)
-    {
-        return \wwaz\Colorprofile\Settings::removePath($path);
-    }
-
-    /**
      * Returns default rgb color profile.
      *
      * @return wwaz\Colorprofile\Model
@@ -146,13 +114,12 @@ class Finder
             $exists[$this->modelHash($model->space(), $model->name())] = true;
         }
 
-        foreach (Settings::getPaths() as $path) {
-            foreach ($this->doScanprofiles($path, $space) as $model) {
-                $hash = $this->modelHash($space, $model->name());
-                if (! isset($exists[$hash])) {
-                    $models[] = $model;
-                    $exists[$hash] = true;
-                }
+        $path = Settings::path();
+        foreach ($this->doScanprofiles($path, $space) as $model) {
+            $hash = $this->modelHash($space, $model->name());
+            if (! isset($exists[$hash])) {
+                $models[] = $model;
+                $exists[$hash] = true;
             }
         }
         return $models;
@@ -165,13 +132,17 @@ class Finder
     protected function doScanprofiles(string $path, string $space)
     {
         $models = [];
-        foreach (array_slice(scandir($path . '/' . $space), 2) as $index => $filename) {
+        $directory = $path . '/' . $space;
+        if( !file_exists($directory) ){
+            return [];
+        }
+        foreach (array_slice(scandir($directory), 2) as $index => $filename) {
             if (pathinfo($filename, PATHINFO_EXTENSION) !== 'icc') {
                 continue;
             }
             if (pathinfo($filename, PATHINFO_FILENAME) !== '') {
                 $models[] = new Model([
-                    'filename' => $path . '/' . $space . '/' . $filename,
+                    'filename' => $directory . '/' . $filename,
                     'name'     => pathinfo($filename, PATHINFO_FILENAME),
                     'space'    => $space,
                 ]);
@@ -203,6 +174,11 @@ class Finder
             }
         }
         $default = Settings::defaultProfile($space);
+        if ($default === null || $default === '') {
+            throw new \wwaz\Colorprofile\Exceptions\ProfileNotInstalledException(
+                'No default ' . $space . ' profile configured. Run: vendor/bin/colorprofile config set default-' . $space . ' <name>'
+            );
+        }
         foreach ($this->scanprofiles($space) as $index => $profile) {
             if ($profile->name() === $default) {
                 return $profile;

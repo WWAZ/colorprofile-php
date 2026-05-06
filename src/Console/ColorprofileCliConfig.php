@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace wwaz\Colorprofile\Console;
 
+use wwaz\Colorprofile\Config\ConfigData;
+use wwaz\Colorprofile\Config\ConfigLocator;
+use wwaz\Colorprofile\Config\ConfigStore;
 use wwaz\Colorprofile\ColorprofileException;
+use wwaz\Colorprofile\Exceptions\ConfigNotFoundException;
 
 final class ColorprofileCliConfig
 {
-    private const KEY_PROFILES_DIR = 'profiles-dir';
-    private const KEY_DEFAULT_PROFILE_RGB = 'default-profile-rgb';
-    private const KEY_DEFAULT_PROFILE_CMYK = 'default-profile-cmyk';
+    private const KEY_PATH = 'path';
+    private const KEY_DEFAULT_RGB = 'default-rgb';
+    private const KEY_DEFAULT_CMYK = 'default-cmyk';
+    private static ?string $pathOverrideForTesting = null;
+    private static ?string $rootOverrideForTesting = null;
 
     /**
      * @return array<int, string>
@@ -18,9 +24,9 @@ final class ColorprofileCliConfig
     public static function allowedKeys(): array
     {
         return [
-            self::KEY_PROFILES_DIR,
-            self::KEY_DEFAULT_PROFILE_RGB,
-            self::KEY_DEFAULT_PROFILE_CMYK,
+            self::KEY_PATH,
+            self::KEY_DEFAULT_RGB,
+            self::KEY_DEFAULT_CMYK,
         ];
     }
 
@@ -29,19 +35,42 @@ final class ColorprofileCliConfig
         return in_array($key, self::allowedKeys(), true);
     }
 
+    public static function configFileExists()
+    {
+        if (is_file(self::path())) {
+            return true;
+        }
+        return false;
+    }  
+
     public static function path(): string
     {
-        $override = getenv('COLORPROFILE_CONFIG_FILE');
-        if (is_string($override) && $override !== '') {
-            return $override;
+        if (self::$pathOverrideForTesting !== null) {
+            return self::$pathOverrideForTesting;
         }
 
-        $home = getenv('HOME');
-        if (! is_string($home) || $home === '') {
-            throw new ColorprofileException('Cannot resolve HOME directory for config file path.');
+        if (self::$rootOverrideForTesting !== null) {
+            return ConfigLocator::configPathFromRoot(self::$rootOverrideForTesting);
         }
 
-        return rtrim($home, DIRECTORY_SEPARATOR) . '/.colorprofile/config.json';
+        return ConfigLocator::resolveConfigPath();
+    }
+
+    /**
+     * @internal Nur fuer Tests.
+     */
+    public static function setPathOverrideForTesting(?string $path): void
+    {
+        self::$pathOverrideForTesting = $path;
+    }
+
+    /**
+     * @internal Nur fuer Tests.
+     */
+    public static function setRootOverrideForTesting(?string $root): void
+    {
+        self::$rootOverrideForTesting = $root;
+        ConfigLocator::setRootOverrideForTesting($root);
     }
 
     /**
@@ -50,29 +79,15 @@ final class ColorprofileCliConfig
     public static function all(): array
     {
         $path = self::path();
-        if (! is_file($path)) {
-            return [];
+        $data = self::loadRequired();
+        $out = [
+            self::KEY_PATH => $data->path,
+        ];
+        if ($data->defaultRgb !== null) {
+            $out[self::KEY_DEFAULT_RGB] = $data->defaultRgb;
         }
-
-        $raw = file_get_contents($path);
-        if ($raw === false) {
-            throw new ColorprofileException('Cannot read config file: ' . $path);
-        }
-
-        $decoded = json_decode($raw, true);
-        if (! is_array($decoded)) {
-            throw new ColorprofileException('Invalid JSON in config file: ' . $path);
-        }
-
-        $out = [];
-        foreach ($decoded as $key => $value) {
-            if (! is_string($key) || ! self::isAllowedKey($key)) {
-                continue;
-            }
-            if (! is_string($value) || $value === '') {
-                continue;
-            }
-            $out[$key] = $value;
+        if ($data->defaultCmyk !== null) {
+            $out[self::KEY_DEFAULT_CMYK] = $data->defaultCmyk;
         }
 
         return $out;
@@ -90,90 +105,38 @@ final class ColorprofileCliConfig
     {
         self::assertAllowedKey($key);
         $value = trim($value);
-        if ($value === '') {
+        if ($value === '' && $key === self::KEY_PATH) {
             throw new ColorprofileException('Config value cannot be empty.');
         }
 
-        if ($key === self::KEY_PROFILES_DIR) {
-            $value = self::joinProfileDirs(self::splitProfileDirs($value));
-        }
+        $data = self::loadRequired();
 
-        $all = self::all();
-        $all[$key] = $value;
-        self::writeAll($all);
+        if ($key === self::KEY_PATH) {
+            ConfigStore::write(ConfigStore::withPath($data, $value));
+            return;
+        }
+        if ($key === self::KEY_DEFAULT_RGB) {
+            ConfigStore::write(ConfigStore::withDefaultRgb($data, $value));
+            return;
+        }
+        if ($key === self::KEY_DEFAULT_CMYK) {
+            ConfigStore::write(ConfigStore::withDefaultCmyk($data, $value));
+        }
     }
 
     public static function unset(string $key): void
     {
         self::assertAllowedKey($key);
-        $all = self::all();
-        unset($all[$key]);
-        self::writeAll($all);
-    }
-
-    /**
-     * @return list<string>
-     */
-    public static function profileDirs(): array
-    {
-        $value = self::get(self::KEY_PROFILES_DIR);
-        if (! is_string($value) || $value === '') {
-            return [];
-        }
-
-        return self::splitProfileDirs($value);
-    }
-
-    /**
-     * @param list<string> $paths
-     */
-    public static function setProfileDirs(array $paths): void
-    {
-        $normalized = self::splitProfileDirs(self::joinProfileDirs($paths));
-        $all = self::all();
-        if ($normalized === []) {
-            unset($all[self::KEY_PROFILES_DIR]);
-            self::writeAll($all);
-
+        $data = self::loadRequired();
+        if ($key === self::KEY_DEFAULT_RGB) {
+            ConfigStore::write(ConfigStore::withDefaultRgb($data, null));
             return;
         }
-        $all[self::KEY_PROFILES_DIR] = self::joinProfileDirs($normalized);
-        self::writeAll($all);
-    }
-
-    public static function addProfileDir(string $path): bool
-    {
-        $normalizedPath = self::normalizePath($path);
-        if ($normalizedPath === '') {
-            throw new ColorprofileException('Config value cannot be empty.');
+        if ($key === self::KEY_DEFAULT_CMYK) {
+            ConfigStore::write(ConfigStore::withDefaultCmyk($data, null));
+            return;
         }
-        $paths = self::profileDirs();
-        if (in_array($normalizedPath, $paths, true)) {
-            return false;
-        }
-        $paths[] = $normalizedPath;
-        self::setProfileDirs($paths);
-
-        return true;
-    }
-
-    public static function removeProfileDir(string $path): bool
-    {
-        $normalizedPath = self::normalizePath($path);
-        if ($normalizedPath === '') {
-            throw new ColorprofileException('Config value cannot be empty.');
-        }
-        $paths = self::profileDirs();
-        $next = array_values(array_filter(
-            $paths,
-            static fn (string $registered): bool => $registered !== $normalizedPath
-        ));
-        if (count($next) === count($paths)) {
-            return false;
-        }
-        self::setProfileDirs($next);
-
-        return true;
+        throw new ColorprofileException('Cannot unset required key: ' . $key);
     }
 
     /**
@@ -181,16 +144,8 @@ final class ColorprofileCliConfig
      */
     private static function writeAll(array $all): void
     {
-        $path = self::path();
-        $dir = dirname($path);
-        if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
-            throw new ColorprofileException('Cannot create config directory: ' . $dir);
-        }
-
-        $json = json_encode($all, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
-        if (file_put_contents($path, $json) === false) {
-            throw new ColorprofileException('Cannot write config file: ' . $path);
-        }
+        unset($all);
+        throw new ColorprofileException('writeAll is no longer supported');
     }
 
     private static function assertAllowedKey(string $key): void
@@ -200,40 +155,42 @@ final class ColorprofileCliConfig
         }
     }
 
-    /**
-     * @return list<string>
-     */
-    private static function splitProfileDirs(string $value): array
+    public static function initialize(bool $force = false): void
     {
-        $parts = explode(PATH_SEPARATOR, $value);
-        $out = [];
-        foreach ($parts as $part) {
-            $path = self::normalizePath($part);
-            if ($path === '' || in_array($path, $out, true)) {
-                continue;
+        ConfigStore::initialize($force);
+    }
+
+    public static function resolvedProfilesDir(): string
+    {
+        $data = self::loadRequired();
+
+        return ConfigStore::resolvePath($data->configPath, $data->path);
+    }
+
+    private static function loadRequired(): ConfigData
+    {
+        if (self::$pathOverrideForTesting !== null) {
+            if (!is_file(self::$pathOverrideForTesting)) {
+                throw new ConfigNotFoundException(
+                    'Missing .colorprofile.config.json. Run: vendor/bin/colorprofile init'
+                );
             }
-            $out[] = $path;
+            $raw = file_get_contents(self::$pathOverrideForTesting);
+            if ($raw === false) {
+                throw new ColorprofileException('Cannot read config file: ' . self::$pathOverrideForTesting);
+            }
+            $decoded = json_decode($raw, true);
+            if (!is_array($decoded)) {
+                throw new ColorprofileException('Invalid JSON in config file: ' . self::$pathOverrideForTesting);
+            }
+            $path = (string) ($decoded['path'] ?? '');
+            $defaults = is_array($decoded['default'] ?? null) ? $decoded['default'] : [];
+            $rgb = isset($defaults['rgb']) && is_string($defaults['rgb']) ? $defaults['rgb'] : null;
+            $cmyk = isset($defaults['cmyk']) && is_string($defaults['cmyk']) ? $defaults['cmyk'] : null;
+
+            return new ConfigData($path, $rgb, $cmyk, self::$pathOverrideForTesting);
         }
 
-        return $out;
-    }
-
-    /**
-     * @param list<string> $paths
-     */
-    private static function joinProfileDirs(array $paths): string
-    {
-        return implode(PATH_SEPARATOR, array_map(
-            static fn (string $path): string => self::normalizePath($path),
-            array_values(array_filter(
-                $paths,
-                static fn (string $path): bool => self::normalizePath($path) !== ''
-            ))
-        ));
-    }
-
-    private static function normalizePath(string $path): string
-    {
-        return rtrim(trim($path), '/\\');
+        return ConfigStore::loadRequired();
     }
 }

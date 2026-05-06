@@ -6,3 +6,5 @@ vendor/
 .phpstan/
 storage/_test
 composer.lock
+__trash
+.colorprofile.config.json

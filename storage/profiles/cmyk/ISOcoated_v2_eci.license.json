@@ -1,0 +1,14 @@
+{
+    "profileName": "ISOcoated_v2_eci",
+    "space": "cmyk",
+    "installedAt": "2026-05-06T13:08:01+00:00",
+    "sourceType": "registry",
+    "legalStatus": "curated",
+    "source": "ECI",
+    "kind": "zip",
+    "sourceUrl": "https://eci.org/lib/exe/eci_offset_2009.zip",
+    "fileInArchive": "ECI_Offset_2009/ISOcoated_v2_eci.icc",
+    "verifiedSha256": "e4537702b825ef14c3eb930f68df0a73550220b832bdda4bd812dcf3fe966306",
+    "licenseUrl": "https://eci.org/doku.php?id=en:downloads",
+    "licenseSummary": "ECI-distributed ICC profiles; see package documentation and ECI download pages. Do not alter profiles; redistribution terms are set by ECI/rights holders."
+}

@@ -1,0 +1,14 @@
+{
+    "profileName": "sRGB2014",
+    "space": "rgb",
+    "installedAt": "2026-05-06T13:13:01+00:00",
+    "sourceType": "registry",
+    "legalStatus": "curated",
+    "source": "ICC",
+    "kind": "file",
+    "sourceUrl": "https://registry.color.org/rgb-registry/profiles/sRGB2014.icc",
+    "fileInArchive": null,
+    "verifiedSha256": "384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a",
+    "licenseUrl": "https://registry.color.org/profile-library/",
+    "licenseSummary": "ICC sRGB v2 profile (2014 revision); general ICC profile licensing applies where ICC is copyright owner."
+}

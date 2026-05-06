@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace wwaz\Colorprofile;
 
+use wwaz\Colorprofile\Config\ConfigStore;
 use wwaz\Colorprofile\Console\ColorprofileCliConfig;
 
 /**
@@ -20,19 +21,7 @@ final class ProfileInstaller
 
     public static function defaultProfileBaseDir(): string
     {
-        $env = getenv('COLORPROFILE_PROFILES_DIR');
-        if (is_string($env) && $env !== '') {
-            return rtrim($env, DIRECTORY_SEPARATOR);
-        }
-        $configured = ColorprofileCliConfig::get('profiles-dir');
-        if (is_string($configured) && $configured !== '') {
-            $configuredPaths = ColorprofileCliConfig::profileDirs();
-            if ($configuredPaths !== []) {
-                return rtrim($configuredPaths[0], DIRECTORY_SEPARATOR);
-            }
-        }
-
-        return dirname(__DIR__) . '/storage/profiles';
+        return ColorprofileCliConfig::resolvedProfilesDir();
     }
 
     /**
@@ -71,6 +60,7 @@ final class ProfileInstaller
             'licenseUrl' => $entry['licenseUrl'] ?? null,
             'licenseSummary' => $entry['licenseSummary'] ?? null,
         ], $force);
+        $this->ensureDefaultAfterInstall($space, $name);
 
         return ['installed' => $iccPath, 'license' => $licensePath];
     }
@@ -82,13 +72,20 @@ final class ProfileInstaller
      *
      * @return \Generator<int, array{profile: string, status: 'installed'|'skipped', installed: string, license: string}>
      */
-    public function installAllSafeForBatch(bool $force = false, ?string $profileBaseDir = null, ?callable $beforeEach = null): \Generator
-    {
+    public function installAllSafeForBatch(
+        bool $force = false,
+        ?string $profileBaseDir = null,
+        ?callable $beforeEach = null,
+        ?string $space = null,
+    ): \Generator {
         if ($force) {
             throw new ColorprofileException('--force is not allowed with install --all');
         }
+        if ($space !== null && $space !== 'rgb' && $space !== 'cmyk') {
+            throw new ColorprofileException('Invalid batch install space: ' . $space . ' (allowed: rgb|cmyk)');
+        }
 
-        return $this->installAllSafeForBatchGenerator($profileBaseDir, $beforeEach);
+        return $this->installAllSafeForBatchGenerator($profileBaseDir, $beforeEach, $space);
     }
 
     /**
@@ -96,9 +93,12 @@ final class ProfileInstaller
      *
      * @return \Generator<int, array{profile: string, status: 'installed'|'skipped', installed: string, license: string}>
      */
-    private function installAllSafeForBatchGenerator(?string $profileBaseDir, ?callable $beforeEach): \Generator
-    {
-        $entries = $this->manifest->allSafeForBatch();
+    private function installAllSafeForBatchGenerator(
+        ?string $profileBaseDir,
+        ?callable $beforeEach,
+        ?string $space,
+    ): \Generator {
+        $entries = $this->manifest->allSafeForBatch($space);
         $total = count($entries);
         foreach ($entries as $idx => $entry) {
             $i = $idx + 1;
@@ -196,8 +196,18 @@ final class ProfileInstaller
             'licenseUrl' => $licenseUrl,
             'licenseSummary' => 'User-provided URL; compliance with license terms is the responsibility of the user.',
         ], $force);
+        $this->ensureDefaultAfterInstall($space, $name);
 
         return ['installed' => $iccPath, 'license' => $licensePath];
+    }
+
+    private function ensureDefaultAfterInstall(string $space, string $profileName): void
+    {
+        $key = 'default-' . $space;
+        $current = ColorprofileCliConfig::get($key);
+        if ($current === null || trim($current) === '') {
+            ColorprofileCliConfig::set($key, ConfigStore::normalizeProfileName($profileName) ?? $profileName);
+        }
     }
 
     /**

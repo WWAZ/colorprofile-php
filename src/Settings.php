@@ -2,8 +2,8 @@
 
 namespace wwaz\Colorprofile;
 
+use wwaz\Colorprofile\Config\ConfigStore;
 use wwaz\Colorprofile\Console\ColorprofileCliConfig;
-use wwaz\Colorprofile\Exceptions\DirectoryNotExistsException;
 
 class Settings
 {
@@ -43,13 +43,6 @@ class Settings
 class SettingsClass
 {
     /**
-     * Path/to/profiles.
-     * 
-     * @var string
-     */
-    // protected $path;
-
-    /**
      * Default color space.
      *
      * @var string – rgb|cmyk
@@ -63,11 +56,11 @@ class SettingsClass
      * @var array
      */
     protected $defaultProfile = [
-        'rgb' => 'sRGB_v4_ICC_preference',
-        'cmyk' => 'ISOcoated_v2_eci'
+        'rgb' => null,
+        'cmyk' => null
     ];
 
-    protected $profilePaths = [];
+    protected string $profilePath;
 
     /**
      * Constructor.
@@ -75,97 +68,7 @@ class SettingsClass
      */
     public function __construct()
     {
-        $configuredDirs = ColorprofileCliConfig::profileDirs();
-        if ($configuredDirs !== []) {
-            $this->profilePaths = $configuredDirs;
-        } else {
-            $this->profilePaths[] = dirname(__DIR__) . '/storage/profiles';
-        }
-
-        $configuredRgb = ColorprofileCliConfig::get('default-profile-rgb');
-        if (is_string($configuredRgb) && $configuredRgb !== '') {
-            $this->defaultProfile['rgb'] = $configuredRgb;
-        }
-        $configuredCmyk = ColorprofileCliConfig::get('default-profile-cmyk');
-        if (is_string($configuredCmyk) && $configuredCmyk !== '') {
-            $this->defaultProfile['cmyk'] = $configuredCmyk;
-        }
-    }
-    
-    /**
-     * Returns registered profile paths.
-     * 
-     * @return array
-     */
-    public function getPaths()
-    {
-        return $this->profilePaths;
-    }
-
-    /**
-     * Sets profile path (and removes all existing paths from registry).
-     * 
-     * @param string $path
-     * @return bool
-     */
-    public function setPath(string $path): bool
-    {
-        $this->profilePaths = [];
-        return $this->addPath($path);
-    }
-
-    /**
-     * Adds new profile path.
-     * 
-     * @param string $path
-     * @return bool
-     */
-    public function addPath(string $path): bool
-    {
-        $path = rtrim($path, '/\\');
-        if (!$this->ensureProfileRootReady($path)) {
-            throw new DirectoryNotExistsException('Directory does not exist or could not be created: ' . $path);
-        }
-        if (!in_array($path, $this->profilePaths, true)) {
-            $this->profilePaths[] = $path;
-        }
-        return true;
-    }
-
-    /**
-     * Ensures base path exists and contains rgb/ and cmyk/ subfolders.
-     */
-    private function ensureProfileRootReady(string $path): bool
-    {
-        if (file_exists($path) && !is_dir($path)) {
-            return false;
-        }
-        if (!is_dir($path) && !$this->createDirectory($path)) {
-            return false;
-        }
-        if (!is_dir($path . '/rgb') && !$this->createDirectory($path . '/rgb')) {
-            return false;
-        }
-        if (!is_dir($path . '/cmyk') && !$this->createDirectory($path . '/cmyk')) {
-            return false;
-        }
-        return true;
-    }
-
-    /**
-     * Removes profile path.
-     * 
-     * @param string $path
-     * @return bool
-     */
-    public function removePath($path)
-    {
-        $this->profilePaths = array_values(array_filter(
-            $this->profilePaths,
-            static fn ($p) => $p !== $path
-        ));
-
-        return true;
+        $this->reloadFromConfig();
     }
 
     /**
@@ -175,13 +78,16 @@ class SettingsClass
      * @param string $path
      * @return string|self
      */
-    public function path(?string $path = null)
+    public function path(?string $path = null): string|self
     {
-        if( $path ){
-            $this->profilePaths = [];
-            return $this->addPath($path);
+        if ($path !== null) {
+            ColorprofileCliConfig::set('path', $path);
+            $this->reloadFromConfig();
+
+            return $this;
         }
-        return $this->profilePaths[0];
+
+        return $this->profilePath;
     }
 
     /**
@@ -221,34 +127,27 @@ class SettingsClass
     public function defaultProfile(string $space, $name = null)
     {
         $space = strtolower($space);
-        if ($name) {
-            $name = pathinfo($name)['filename'];  // remove ex .icc
-            if( !isset($this->defaultProfile[$space]) ){
-                $this->defaultProfile[$space] = null;
-            }
-            $this->defaultProfile[$space] = $name;
+        if (!isset($this->defaultProfile[$space])) {
+            $this->defaultProfile[$space] = null;
+        }
+        if ($name !== null) {
+            $normalized = ConfigStore::normalizeProfileName((string) $name);
+            ColorprofileCliConfig::set('default-' . $space, $normalized ?? '');
+            $this->defaultProfile[$space] = $normalized;
+
             return $this;
         }
+
         return $this->defaultProfile[$space];
     }
 
-    /**
-     * Creates directory.
-     * 
-     * @param $path
-     * @param $permissions
-     * @return bool
-     */
-    private function createDirectory(string $path, $permissions = 0755): bool 
+    private function reloadFromConfig(): void
     {
-        if (file_exists($path)) {
-            return true;
-        }
+        $this->profilePath = ColorprofileCliConfig::resolvedProfilesDir();
+        $configuredRgb = ColorprofileCliConfig::get('default-rgb');
+        $configuredCmyk = ColorprofileCliConfig::get('default-cmyk');
 
-        if (mkdir($path, $permissions, true)) {
-            return true;
-        } 
-
-        return false;
+        $this->defaultProfile['rgb'] = $configuredRgb !== null ? ConfigStore::normalizeProfileName($configuredRgb) : null;
+        $this->defaultProfile['cmyk'] = $configuredCmyk !== null ? ConfigStore::normalizeProfileName($configuredCmyk) : null;
     }
 }
