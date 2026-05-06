@@ -27,7 +27,6 @@ vendor/bin/colorprofile init
 
 # Install curated profiles and set defaults (if missing)
 vendor/bin/colorprofile install all
-# Same behavior: vendor/bin/colorprofile install --all
 ```
 
 ```php
@@ -49,11 +48,8 @@ vendor/bin/colorprofile help
 
 ```bash
 vendor/bin/colorprofile list registry
-# optional custom manifest:
-# vendor/bin/colorprofile list registry --manifest=/path/to/profiles.json
 
 vendor/bin/colorprofile info ISOcoated_v2_eci
-# vendor/bin/colorprofile info ISOcoated_v2_eci --manifest=/path/to/profiles.json
 ```
 
 ### List installed profiles
