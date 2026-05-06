@@ -72,11 +72,9 @@ vendor/bin/colorprofile list installed --cmyk
 ```bash
 # Single curated profile
 vendor/bin/colorprofile install ISOcoated_v2_eci
-# vendor/bin/colorprofile install ISOcoated_v2_eci --manifest=/path/to/profiles.json [--force]
 
 # All profiles marked safeForBatchInstall in the registry
 vendor/bin/colorprofile install --all
-# optional: --manifest=/path/to/profiles.json
 
 # Only safe batch profiles for one color space
 vendor/bin/colorprofile install --rgb
