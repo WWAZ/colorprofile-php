@@ -45,6 +45,7 @@ final class ColorprofileTest extends TestCase
     {
         @unlink($this->configPath);
         self::rrmdir($this->tmpDir);
+        ColorprofileCliConfig::useRuntimeProfilesDir(null);
         ColorprofileCliConfig::setPathOverrideForTesting(null);
         ColorprofileCliConfig::setRootOverrideForTesting(null);
         self::resetFinderFacade();
@@ -115,6 +116,17 @@ final class ColorprofileTest extends TestCase
         Finder::addPath('./storage/alt-profiles');
 
         $this->assertSame($this->tmpDir . '/storage/alt-profiles', \wwaz\Colorprofile\Settings::path());
+    }
+
+    public function testFacadeAddPathCanBeUsedWithoutConfigFile(): void
+    {
+        @unlink($this->configPath);
+        self::resetFinderFacade();
+        self::resetSettingsSingleton();
+
+        Finder::addPath('./storage/profiles');
+
+        $this->assertCount(3, Finder::all());
     }
 
     public function testFinderIgnoresNonIccFiles(): void

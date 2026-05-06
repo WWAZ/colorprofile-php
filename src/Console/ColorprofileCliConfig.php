@@ -17,6 +17,7 @@ final class ColorprofileCliConfig
     private const KEY_DEFAULT_CMYK = 'default-cmyk';
     private static ?string $pathOverrideForTesting = null;
     private static ?string $rootOverrideForTesting = null;
+    private static ?string $runtimeProfilesDir = null;
 
     /**
      * @return array<int, string>
@@ -71,6 +72,26 @@ final class ColorprofileCliConfig
     {
         self::$rootOverrideForTesting = $root;
         ConfigLocator::setRootOverrideForTesting($root);
+    }
+
+    public static function useRuntimeProfilesDir(?string $path): void
+    {
+        if ($path === null) {
+            self::$runtimeProfilesDir = null;
+            return;
+        }
+
+        $path = trim($path);
+        if ($path === '') {
+            throw new ColorprofileException('Profile path cannot be empty.');
+        }
+
+        self::$runtimeProfilesDir = self::resolveRuntimeProfilesDir($path);
+    }
+
+    public static function hasRuntimeProfilesDir(): bool
+    {
+        return self::$runtimeProfilesDir !== null;
     }
 
     /**
@@ -162,9 +183,22 @@ final class ColorprofileCliConfig
 
     public static function resolvedProfilesDir(): string
     {
+        if (self::$runtimeProfilesDir !== null) {
+            return self::$runtimeProfilesDir;
+        }
+
         $data = self::loadRequired();
 
         return ConfigStore::resolvePath($data->configPath, $data->path);
+    }
+
+    private static function resolveRuntimeProfilesDir(string $path): string
+    {
+        if (str_starts_with($path, DIRECTORY_SEPARATOR) || preg_match('/^[A-Za-z]:[\/\\\\]/', $path) === 1) {
+            return rtrim($path, '/\\');
+        }
+
+        return ConfigStore::resolvePath(self::path(), $path);
     }
 
     private static function loadRequired(): ConfigData

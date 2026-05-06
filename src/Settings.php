@@ -38,6 +38,12 @@ class Settings
     {
         return self::getInstance()->$name(...$arguments);
     }
+
+    public static function useRuntimePath(?string $path): void
+    {
+        ColorprofileCliConfig::useRuntimeProfilesDir($path);
+        self::$instance = null;
+    }
 }
 
 class SettingsClass
@@ -144,6 +150,12 @@ class SettingsClass
     private function reloadFromConfig(): void
     {
         $this->profilePath = ColorprofileCliConfig::resolvedProfilesDir();
+        if (ColorprofileCliConfig::hasRuntimeProfilesDir() && ! ColorprofileCliConfig::configFileExists()) {
+            $this->defaultProfile['rgb'] = null;
+            $this->defaultProfile['cmyk'] = null;
+            return;
+        }
+
         $configuredRgb = ColorprofileCliConfig::get('default-rgb');
         $configuredCmyk = ColorprofileCliConfig::get('default-cmyk');
 

@@ -51,7 +51,7 @@ class Finder
      */
     public function addPath(string $path): self
     {
-        Settings::path($path);
+        Settings::useRuntimePath($path);
 
         return $this;
     }
