@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace wwaz\Colorprofile\Console;
 
+use wwaz\Colorprofile\ColorprofileException;
 use wwaz\Colorprofile\Config\ConfigData;
 use wwaz\Colorprofile\Config\ConfigLocator;
 use wwaz\Colorprofile\Config\ConfigStore;
-use wwaz\Colorprofile\ColorprofileException;
 use wwaz\Colorprofile\Exceptions\ConfigNotFoundException;
 
 final class ColorprofileCliConfig
@@ -41,7 +41,7 @@ final class ColorprofileCliConfig
             return true;
         }
         return false;
-    }  
+    }
 
     public static function path(): string
     {
