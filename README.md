@@ -26,7 +26,7 @@ composer require wwaz/colorprofile-php
 vendor/bin/colorprofile init
 
 # Install curated profiles and set defaults (if missing)
-vendor/bin/colorprofile install all
+vendor/bin/colorprofile install --all
 ```
 
 ```php
