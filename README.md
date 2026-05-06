@@ -52,7 +52,8 @@ vendor/bin/colorprofile info ISOcoated_v2_eci
 vendor/bin/colorprofile list installed
 
 # Installed profiles limited to one color space
-vendor/bin/colorprofile list installed --space=cmyk
+vendor/bin/colorprofile list installed --rgb
+vendor/bin/colorprofile list installed --cmyk
 ```
 
 ### Install profiles
@@ -63,6 +64,7 @@ vendor/bin/colorprofile install ISOcoated_v2_eci
 
 # All profiles marked safeForBatchInstall in the registry
 vendor/bin/colorprofile install all
+vendor/bin/colorprofile install --all
 
 # Only safe batch profiles for one color space
 vendor/bin/colorprofile install --rgb
@@ -143,27 +145,6 @@ echo $profile->space();
 wwaz\Colorprofile\Settings::path('/your/path/to/profiles');
 wwaz\Colorprofile\Settings::defaultProfile('cmyk', 'ISOcoated_v2_eci');
 wwaz\Colorprofile\Settings::defaultProfile('rgb', 'sRGB_v4_ICC_preference');
-```
-
-## Upgrading from 1.x
-
-- Multi-path support has been removed.
-- Removed commands:
-  - `colorprofile config add ...`
-  - `colorprofile config remove ...`
-  - `colorprofile list paths`
-  - `colorprofile install --all` (use `colorprofile install all`)
-- New bootstrap flow:
-  1. `composer require wwaz/colorprofile-php`
-  2. `vendor/bin/colorprofile init`
-  3. `vendor/bin/colorprofile install all`
-
-## Quality checks
-
-```bash
-composer lint
-composer analyse
-composer test
 ```
 
 ## Versioning and stability

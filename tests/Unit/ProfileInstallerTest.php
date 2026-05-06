@@ -213,6 +213,47 @@ final class ProfileInstallerTest extends TestCase
         $this->assertSame(0, $code);
     }
 
+    public function testColorprofileCommandInstallAllFlag(): void
+    {
+        $manifestPath = $this->tmpDir . '/manifest-batch-all-flag.json';
+        $zipUrl = 'file://' . self::$miniZipPath;
+        $manifest = [
+            'version' => 1,
+            'profiles' => [
+                [
+                    'name' => 'MiniFixture',
+                    'space' => 'rgb',
+                    'source' => 'TestFixture',
+                    'kind' => 'zip',
+                    'archiveUrl' => $zipUrl,
+                    'fileInArchive' => 'zip_content/inner/MINI.icc',
+                    'sha256' => self::$miniZipSha256,
+                    'licenseUrl' => 'https://example.invalid/license',
+                    'licenseSummary' => 'Test fixture only.',
+                    'redistributable' => true,
+                    'safeForBatchInstall' => true,
+                ],
+            ],
+        ];
+        file_put_contents($manifestPath, json_encode($manifest, JSON_THROW_ON_ERROR));
+
+        ob_start();
+        $code = ColorprofileCommand::run(['vendor/bin/colorprofile', 'install', '--all', '--manifest=' . $manifestPath]);
+        ob_end_clean();
+
+        $this->assertSame(0, $code);
+        $this->assertFileExists($this->tmpDir . '/storage/profiles/rgb/MiniFixture.icc');
+    }
+
+    public function testColorprofileCommandInstallAllFlagConflictsWithProfileName(): void
+    {
+        ob_start();
+        $code = ColorprofileCommand::run(['vendor/bin/colorprofile', 'install', 'MiniFixture', '--all']);
+        ob_end_clean();
+
+        $this->assertSame(1, $code);
+    }
+
     public function testColorprofileCommandInstallRequiresConfig(): void
     {
         @unlink($this->configPath);

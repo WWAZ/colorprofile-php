@@ -55,10 +55,10 @@ wwaz/colorprofile-php — ICC profile installer (CLI)
 Usage:
   colorprofile init [--force]
   colorprofile list registry [--manifest=PATH]
-  colorprofile list installed [--space=rgb|cmyk]
+  colorprofile list installed [--rgb|--cmyk]
   colorprofile info NAME [--manifest=PATH]
   colorprofile install NAME [--manifest=PATH] [--force]
-  colorprofile install all [--manifest=PATH]
+  colorprofile install (all|--all) [--manifest=PATH]
   colorprofile install --rgb|--cmyk [--manifest=PATH]
   colorprofile install-url URL --space=rgb|cmyk --name=Basename \\
       [--manifest=PATH] [--license-url=URL] [--sha256=HEX] \\
@@ -72,7 +72,7 @@ Usage:
 Notes:
   Config file path: <project-root>/.colorprofile.config.json
   Run `colorprofile init` once after composer require.
-  install all only installs profiles marked safeForBatchInstall in the registry manifest.
+  install all / --all only installs profiles marked safeForBatchInstall in the registry manifest.
   install-url is a deliberate user action; legal compliance for third-party URLs is your responsibility.
   --force overwrites existing .icc and .license.json files.
 
@@ -122,11 +122,7 @@ TXT;
     private static function cmdListInstalled(array $argv): int
     {
         $opts = self::parseOpts($argv);
-
-        $space = isset($opts['space']) ? (string) $opts['space'] : null;
-        if ($space !== null && $space !== '' && $space !== 'rgb' && $space !== 'cmyk') {
-            throw new ColorprofileException('Invalid --space value: ' . $space . ' (allowed: rgb|cmyk)');
-        }
+        $space = self::resolveListInstalledSpace($opts);
 
         $finder = new \wwaz\Colorprofile\Finder();
         $models = ($space !== null && $space !== '')
@@ -185,9 +181,12 @@ TXT;
         $force = ! empty($opts['force']);
 
         if (!$all && $subject === '') {
-            fwrite(STDERR, "Usage: colorprofile install NAME   or   colorprofile install all|--rgb|--cmyk\n");
+            fwrite(STDERR, "Usage: colorprofile install NAME   or   colorprofile install (all|--all)|--rgb|--cmyk\n");
 
             return 1;
+        }
+        if (!empty($opts['all']) && $subject !== '' && $subject !== 'all') {
+            throw new ColorprofileException('Cannot use --all with a profile name; use "install NAME" or "install --all".');
         }
         if ($batchSpace !== null && $subject !== '' && $subject !== 'all') {
             throw new ColorprofileException('Cannot combine --' . $batchSpace . ' with profile name: ' . $subject);
@@ -567,6 +566,30 @@ TXT;
         }
 
         return $rgb ? 'rgb' : ($cmyk ? 'cmyk' : null);
+    }
+
+    /**
+     * @param array<string, mixed> $opts
+     */
+    private static function resolveListInstalledSpace(array $opts): ?string
+    {
+        $rgb = !empty($opts['rgb']);
+        $cmyk = !empty($opts['cmyk']);
+        if ($rgb && $cmyk) {
+            throw new ColorprofileException('Use only one color space: --rgb or --cmyk');
+        }
+        $fromFlags = $rgb ? 'rgb' : ($cmyk ? 'cmyk' : null);
+
+        $rawSpace = isset($opts['space']) ? (string) $opts['space'] : '';
+        $fromSpace = $rawSpace !== '' ? strtolower($rawSpace) : null;
+        if ($fromSpace !== null && $fromSpace !== 'rgb' && $fromSpace !== 'cmyk') {
+            throw new ColorprofileException('Invalid --space value: ' . $rawSpace . ' (allowed: rgb|cmyk)');
+        }
+        if ($fromFlags !== null && $fromSpace !== null && $fromFlags !== $fromSpace) {
+            throw new ColorprofileException('Conflicting color space: use only --rgb|--cmyk or a matching --space=');
+        }
+
+        return $fromFlags ?? $fromSpace;
     }
 
     /**
