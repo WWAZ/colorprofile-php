@@ -47,6 +47,16 @@ class Finder
     }
 
     /**
+     * Legacy alias for configuring the profile path through the Finder facade.
+     */
+    public function addPath(string $path): self
+    {
+        Settings::path($path);
+
+        return $this;
+    }
+
+    /**
      * Returns all colorspace models.
      *
      * @return array

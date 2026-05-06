@@ -110,6 +110,13 @@ final class ColorprofileTest extends TestCase
         $this->assertIsArray(Finder::space('cmyk')->all());
     }
 
+    public function testFacadeAddPathSetsProfilePath(): void
+    {
+        Finder::addPath('./storage/alt-profiles');
+
+        $this->assertSame($this->tmpDir . '/storage/alt-profiles', \wwaz\Colorprofile\Settings::path());
+    }
+
     public function testFinderIgnoresNonIccFiles(): void
     {
         $noise = $this->tmpDir . '/storage/profiles/rgb/notes.txt';
