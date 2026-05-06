@@ -27,6 +27,7 @@ vendor/bin/colorprofile init
 
 # Install curated profiles and set defaults (if missing)
 vendor/bin/colorprofile install all
+# Same behavior: vendor/bin/colorprofile install --all
 ```
 
 ```php
@@ -38,11 +39,21 @@ echo $profile->filename();
 
 ## CLI usage
 
+Full syntax and all flags:
+
+```bash
+vendor/bin/colorprofile help
+```
+
 ### List and inspect curated profiles
 
 ```bash
 vendor/bin/colorprofile list registry
+# optional custom manifest:
+# vendor/bin/colorprofile list registry --manifest=/path/to/profiles.json
+
 vendor/bin/colorprofile info ISOcoated_v2_eci
+# vendor/bin/colorprofile info ISOcoated_v2_eci --manifest=/path/to/profiles.json
 ```
 
 ### List installed profiles
@@ -51,7 +62,7 @@ vendor/bin/colorprofile info ISOcoated_v2_eci
 # Installed profiles from configured path
 vendor/bin/colorprofile list installed
 
-# Installed profiles limited to one color space
+# Installed profiles limited to one color space (--rgb | --cmyk)
 vendor/bin/colorprofile list installed --rgb
 vendor/bin/colorprofile list installed --cmyk
 ```
@@ -61,10 +72,11 @@ vendor/bin/colorprofile list installed --cmyk
 ```bash
 # Single curated profile
 vendor/bin/colorprofile install ISOcoated_v2_eci
+# vendor/bin/colorprofile install ISOcoated_v2_eci --manifest=/path/to/profiles.json [--force]
 
 # All profiles marked safeForBatchInstall in the registry
-vendor/bin/colorprofile install all
 vendor/bin/colorprofile install --all
+# optional: --manifest=/path/to/profiles.json
 
 # Only safe batch profiles for one color space
 vendor/bin/colorprofile install --rgb
@@ -73,6 +85,7 @@ vendor/bin/colorprofile install --cmyk
 # Install from a URL you trust
 vendor/bin/colorprofile install-url https://example.com/foo.icc --space=cmyk --name=Foo \
   --license-url=https://example.com/terms --sha256=...
+# optional: --manifest=... --file-in-archive=... --force
 ```
 
 ### Remove profiles
